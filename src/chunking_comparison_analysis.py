@@ -23,13 +23,13 @@ from dataclasses import dataclass
 import statistics
 
 # Import both chunking systems
-from enhanced_transcript_processor import (
+from .enhanced_transcript_processor import (
     TranscriptParser, 
     EnhancedSemanticChunker, 
     EnhancedMetadataExtractor
 )
-from bertopic_semantic_chunker import BERTopicSemanticChunker
-from bertopic_enhanced_transcript_to_embeddings import BERTopicMetadataExtractor
+from .bertopic_semantic_chunker import BERTopicSemanticChunker
+from .bertopic_enhanced_transcript_to_embeddings import BERTopicMetadataExtractor
 
 
 @dataclass

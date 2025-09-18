@@ -117,9 +117,12 @@ class EnhancedChunkMetadata:
     start_line_number: int
     end_line_number: int
     
-    # Overlap handling (NEW)
-    overlap_with_previous: Optional[str]  # text that overlaps
-    overlap_with_next: Optional[str]
+    # Overlap handling (ENHANCED)
+    has_overlap_from_previous: bool
+    overlap_word_count: int
+    overlap_line_count: int
+    overlap_speakers: List[str]
+    overlap_content_preview: str
 
 
 @dataclass
@@ -133,9 +136,12 @@ class EmbeddedChunk:
 class EnhancedSemanticChunker:
     """Improved chunker with consistent sizing and overlap."""
     
-    def __init__(self, target_words: Tuple[int, int] = (600, 800), overlap_ratio: float = 0.15):
+    def __init__(self, target_words: Tuple[int, int] = (600, 800), 
+                 overlap_words: Tuple[int, int] = (100, 150), 
+                 overlap_ratio: float = 0.15):
         self.min_words, self.max_words = target_words
-        self.overlap_ratio = overlap_ratio
+        self.min_overlap_words, self.max_overlap_words = overlap_words
+        self.overlap_ratio = overlap_ratio  # Keep for backward compatibility
         self.encoding = tiktoken.get_encoding("cl100k_base")
         
         # Topic transition indicators
@@ -165,6 +171,7 @@ class EnhancedSemanticChunker:
         chunks = []
         current_chunk = []
         i = 0
+        overlap_from_previous = []
         
         while i < len(conversation_lines):
             # Build chunk to target word count
@@ -173,15 +180,22 @@ class EnhancedSemanticChunker:
             )
             
             if current_chunk:
-                chunk_text, chunk_info = self._finalize_chunk(current_chunk)
+                # Calculate overlap metadata
+                overlap_info = self._calculate_overlap_info(
+                    overlap_from_previous, current_chunk, len(chunks)
+                )
+                
+                chunk_text, chunk_info = self._finalize_chunk(current_chunk, overlap_info)
                 if chunk_text:
                     chunks.append((chunk_text, chunk_info))
             
-            # Add overlap for context preservation
+            # Prepare overlap for next chunk
             if chunks and next_start < len(conversation_lines):
                 overlap_lines = self._get_overlap_lines(current_chunk)
+                overlap_from_previous = overlap_lines
                 current_chunk = overlap_lines
             else:
+                overlap_from_previous = []
                 current_chunk = []
             
             i = next_start
@@ -240,28 +254,100 @@ class EnhancedSemanticChunker:
         return False
     
     def _get_overlap_lines(self, chunk: List[TranscriptLine]) -> List[TranscriptLine]:
-        """Get lines for overlap with next chunk."""
+        """Get lines for overlap with next chunk using smart boundary detection."""
         if not chunk:
             return []
         
-        total_words = sum(len(line.text.split()) for line in chunk)
-        overlap_words = int(total_words * self.overlap_ratio)
+        # Use fixed word target instead of ratio for more consistent overlap
+        target_overlap_words = self.min_overlap_words
+        max_overlap_words = self.max_overlap_words
         
-        # Take lines from the end until we reach overlap target
         overlap_lines = []
         word_count = 0
         
-        for line in reversed(chunk):
+        # Start from the end and work backwards
+        for i, line in enumerate(reversed(chunk)):
             line_words = len(line.text.split())
-            if word_count + line_words <= overlap_words:
-                overlap_lines.insert(0, line)
-                word_count += line_words
-            else:
-                break
+            potential_count = word_count + line_words
+            
+            # Always add the line first
+            overlap_lines.insert(0, line)
+            word_count = potential_count
+            
+            # Check if we should stop
+            if word_count >= target_overlap_words:
+                # We've hit minimum target. Check if we should continue for better boundary
+                if word_count <= max_overlap_words:
+                    # Within acceptable range - check if this is a good stopping point
+                    if self._is_good_overlap_boundary(chunk, len(chunk) - i - 1):
+                        break
+                    # Continue if we're not at a good boundary and have room
+                    elif word_count < target_overlap_words + 20:  # Small buffer to find good boundary
+                        continue
+                    else:
+                        break  # Stop anyway to avoid going too far
+                else:
+                    # We've exceeded max - remove this line and stop
+                    overlap_lines.pop(0)
+                    word_count -= line_words
+                    break
         
         return overlap_lines
     
-    def _finalize_chunk(self, lines: List[TranscriptLine]) -> Tuple[str, Dict]:
+    def _is_good_overlap_boundary(self, chunk: List[TranscriptLine], line_index: int) -> bool:
+        """Determine if this is a good place to start overlap."""
+        if line_index <= 0 or line_index >= len(chunk):
+            return True
+        
+        current_line = chunk[line_index]
+        previous_line = chunk[line_index - 1] if line_index > 0 else None
+        
+        # Prefer boundaries that preserve story continuity
+        text = current_line.text.strip()
+        
+        # Good boundaries:
+        # 1. Speaker changes
+        if previous_line and previous_line.speaker != current_line.speaker:
+            return True
+        
+        # 2. Complete sentences
+        if any(text.endswith(ender) for ender in self.sentence_enders.union(self.quote_enders)):
+            return True
+        
+        # 3. Story/topic transitions
+        text_lower = text.lower()
+        if any(transition in text_lower for transition in self.topic_transitions):
+            return True
+        
+        return False
+    
+    def _calculate_overlap_info(self, overlap_lines: List[TranscriptLine], 
+                               full_chunk: List[TranscriptLine], chunk_index: int) -> Dict[str, any]:
+        """Calculate overlap metadata for tracking and deduplication."""
+        if not overlap_lines:
+            return {
+                'has_overlap_from_previous': False,
+                'overlap_word_count': 0,
+                'overlap_line_count': 0,
+                'overlap_speakers': [],
+                'overlap_content_preview': ''
+            }
+        
+        overlap_text = "\n".join([f"{line.speaker}: {line.text}" for line in overlap_lines])
+        overlap_speakers = list(set([line.speaker for line in overlap_lines if line.speaker]))
+        
+        return {
+            'has_overlap_from_previous': True,
+            'overlap_word_count': sum(len(line.text.split()) for line in overlap_lines),
+            'overlap_line_count': len(overlap_lines),
+            'overlap_speakers': overlap_speakers,
+            'overlap_content_preview': overlap_text[:200] + '...' if len(overlap_text) > 200 else overlap_text,
+            'overlap_start_line': overlap_lines[0].line_number if overlap_lines else None,
+            'overlap_end_line': overlap_lines[-1].line_number if overlap_lines else None
+        }
+    
+    def _finalize_chunk(self, lines: List[TranscriptLine],
+                       overlap_info: Dict[str, any] = None) -> Tuple[str, Dict]:
         """Convert lines into final chunk with metadata."""
         if not lines:
             return "", {}
@@ -283,7 +369,9 @@ class EnhancedSemanticChunker:
             'start_line_number': lines[0].line_number,
             'end_line_number': lines[-1].line_number,
             'word_count': len(chunk_text.split()),
-            'token_count': len(self.encoding.encode(chunk_text))
+            'token_count': len(self.encoding.encode(chunk_text)),
+            # Add overlap tracking
+            'overlap_info': overlap_info or {}
         }
         
         return chunk_text, chunk_info
@@ -374,6 +462,9 @@ class EnhancedMetadataExtractor:
         confidence_level = self._analyze_confidence(chunk_text)
         emotion_tone = self._analyze_emotion(chunk_text)
         
+        # Extract overlap information from chunk_info
+        overlap_info = chunk_info.get('overlap_info', {})
+        
         return EnhancedChunkMetadata(
             # Core identification
             chunk_id=chunk_id,
@@ -428,9 +519,12 @@ class EnhancedMetadataExtractor:
             start_line_number=chunk_info['start_line_number'],
             end_line_number=chunk_info['end_line_number'],
             
-            # Overlap (placeholder for now)
-            overlap_with_previous=None,
-            overlap_with_next=None
+            # Enhanced overlap tracking
+            has_overlap_from_previous=overlap_info.get('has_overlap_from_previous', False),
+            overlap_word_count=overlap_info.get('overlap_word_count', 0),
+            overlap_line_count=overlap_info.get('overlap_line_count', 0),
+            overlap_speakers=overlap_info.get('overlap_speakers', []),
+            overlap_content_preview=overlap_info.get('overlap_content_preview', '')
         )
     
     def _extract_entities(self, text: str) -> Dict[str, List[str]]:

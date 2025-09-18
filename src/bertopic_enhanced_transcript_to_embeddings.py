@@ -128,8 +128,8 @@ class EmbeddedChunk:
 
 
 # Import the BERTopic chunker and other components
-from bertopic_semantic_chunker import BERTopicSemanticChunker, TranscriptLine
-from enhanced_transcript_processor import EnhancedMetadataExtractor, TranscriptParser
+from .bertopic_semantic_chunker import BERTopicSemanticChunker, TranscriptLine
+from .enhanced_transcript_processor import EnhancedMetadataExtractor, TranscriptParser
 
 
 class BERTopicMetadataExtractor(EnhancedMetadataExtractor):

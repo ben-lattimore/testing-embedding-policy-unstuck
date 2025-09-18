@@ -11,6 +11,7 @@ Usage:
 """
 
 import os
+import sys
 import re
 import json
 import hashlib
@@ -26,7 +27,8 @@ except ImportError:
     exit(1)
 
 # Import the classes from the main script
-from transcript_to_embeddings import (
+sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..'))
+from src.transcript_to_embeddings import (
     TranscriptParser, SemanticChunker, MetadataExtractor, 
     ChunkMetadata, TranscriptLine
 )
@@ -37,7 +39,7 @@ def preview_chunking():
     print("=== Transcript Chunking Preview ===\n")
     
     # File paths
-    input_file = "TEXT.md"
+    input_file = "data/TEXT.md"
     
     if not os.path.exists(input_file):
         print(f"❌ File not found: {input_file}")

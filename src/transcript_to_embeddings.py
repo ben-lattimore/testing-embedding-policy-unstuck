@@ -200,9 +200,11 @@ class TranscriptParser:
 class SemanticChunker:
     """Intelligently chunks transcript based on semantic boundaries."""
     
-    def __init__(self, min_tokens: int = 500, max_tokens: int = 1500):
+    def __init__(self, min_tokens: int = 500, max_tokens: int = 1500, 
+                 overlap_words: Tuple[int, int] = (100, 150)):
         self.min_tokens = min_tokens
         self.max_tokens = max_tokens
+        self.min_overlap_words, self.max_overlap_words = overlap_words
         self.encoding = tiktoken.get_encoding("cl100k_base")  # GPT-4 encoding
     
     def chunk_transcript(self, parsed_lines: List[TranscriptLine]) -> List[Tuple[str, Dict]]:
@@ -232,9 +234,11 @@ class SemanticChunker:
                 if chunk_text:  # Only add non-empty chunks
                     chunks.append((chunk_text, chunk_info))
                 
-                # Start new chunk with overlap (last speaker's statement)
-                current_chunk = [line]
-                current_token_count = line_tokens
+                # Start new chunk with improved overlap
+                overlap_lines = self._get_improved_overlap_lines(current_chunk)
+                current_chunk = overlap_lines + [line]
+                current_token_count = sum(len(self.encoding.encode(f"{ol.speaker}: {ol.text}")) 
+                                        for ol in overlap_lines) + line_tokens
             else:
                 current_chunk.append(line)
                 current_token_count += line_tokens
@@ -273,6 +277,44 @@ class SemanticChunker:
         
         current_text = current_line.text.lower()
         return any(keyword in current_text for keyword in topic_keywords)
+    
+    def _get_improved_overlap_lines(self, chunk: List[TranscriptLine]) -> List[TranscriptLine]:
+        """Get improved overlap lines for context preservation."""
+        if not chunk:
+            return []
+        
+        target_overlap_words = self.min_overlap_words
+        max_overlap_words = self.max_overlap_words
+        
+        overlap_lines = []
+        word_count = 0
+        
+        # Work backwards from the end of the chunk
+        for line in reversed(chunk):
+            line_words = len(line.text.split())
+            potential_count = word_count + line_words
+            
+            if potential_count <= max_overlap_words:
+                overlap_lines.insert(0, line)
+                word_count = potential_count
+                
+                # Stop if we have enough words and this is a natural boundary
+                if (word_count >= target_overlap_words and 
+                    self._is_sentence_boundary(line)):
+                    break
+            else:
+                # Include this line anyway if we haven't reached minimum
+                if word_count < target_overlap_words:
+                    overlap_lines.insert(0, line)
+                    word_count = potential_count
+                break
+        
+        return overlap_lines
+    
+    def _is_sentence_boundary(self, line: TranscriptLine) -> bool:
+        """Check if line ends at a sentence boundary."""
+        text = line.text.strip()
+        return text.endswith('.') or text.endswith('!') or text.endswith('?') or text.endswith('"')
     
     def _finalize_chunk(self, lines: List[TranscriptLine]) -> Tuple[str, Dict]:
         """Convert lines into a final chunk with metadata."""
