@@ -1,0 +1,136 @@
+# Environment variables
+.env
+.env.local
+.env.development
+.env.production
+
+# OpenAI API keys
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# PyCharm
+.idea/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Output files - Original
+embedding_report.md
+embeddings_for_pinecone.json
+*.log
+
+# Output files - Enhanced and BERTopic
+*embedding_report*.md
+*embeddings_for_pinecone*.json
+*comparison_report*.md
+*comparison_data*.json
+debug_output*.txt
+preview_output*.txt
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Thumbnails
+._*
+
+# Files that might appear in the root of a volume
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+
+# Machine Learning / AI Specific
+# Model files and weights
+*.pkl
+*.joblib
+*.h5
+*.pb
+*.onnx
+*.tflite
+*.pth
+*.pt
+*.bin
+*.safetensors
+
+# Large datasets
+data/
+datasets/
+raw_data/
+processed_data/
+*.csv
+*.json
+*.parquet
+*.feather
+*.hdf5
+
+# Embeddings and vectors
+embeddings/
+vectors/
+*.vec
+*.txt.gz
+*.npy
+*.npz
+
+# ML framework cache
+.cache/
+cache/
+model_cache/
+transformers_cache/
+sentence_transformers/
+.huggingface/
+nltk_data/
+
+# BERTopic and UMAP specific
+.bertopic_cache/
+.umap_cache/
+*.spacy
+en_core_web_*/
+
+# Additional development files
+*.tmp
+*.temp
+*.bak
+*.backup
+*~
+temp/
+tmp/
+
+# VS Code
+.vscode/
+
+# Additional Python
+.pytest_cache/
+.mypy_cache/
+.coverage
+*.cover
+venv/
+.venv/
+ENV/
+env/
