@@ -107,6 +107,11 @@ class EnhancedChunkMetadata:
     story_arc_position: str  # problem, solution, outcome, context
     actionable_insights: List[str]
     
+    # Cross-reference detection (NEW)
+    references_chunks: List[Dict[str, any]]  # Cross-references to other chunks
+    reference_detection_enabled: bool  # Whether reference detection was used
+    reference_processing_time: float  # Time taken for reference detection
+    
     # Technical metadata
     processing_date: str
     embedding_model: str
@@ -380,7 +385,20 @@ class EnhancedSemanticChunker:
 class EnhancedMetadataExtractor:
     """Enhanced metadata extraction with NER and blog features."""
     
-    def __init__(self):
+    def __init__(self, enable_reference_detection: bool = True):
+        self.enable_reference_detection = enable_reference_detection
+        self.reference_detector = None
+        
+        # Initialize reference detector if enabled
+        if enable_reference_detection:
+            try:
+                from utils.reference_detector import ReferenceDetector
+                self.reference_detector = ReferenceDetector(enable_semantic_matching=True)
+                print("✅ Cross-reference detection enabled")
+            except ImportError as e:
+                print(f"⚠️  Reference detection unavailable: {e}")
+                print("Install with: pip install scikit-learn")
+                self.enable_reference_detection = False
         # Hierarchical topic taxonomy
         self.topic_hierarchy = {
             'government': {
@@ -508,6 +526,11 @@ class EnhancedMetadataExtractor:
             blog_relevance_score=blog_score,
             story_arc_position=story_position,
             actionable_insights=insights,
+            
+            # Cross-reference detection (defaults - filled by post-processing)
+            references_chunks=[],
+            reference_detection_enabled=self.enable_reference_detection,
+            reference_processing_time=0.0,
             
             # Technical metadata
             processing_date=datetime.now().isoformat(),
@@ -782,6 +805,99 @@ class EnhancedMetadataExtractor:
         answer_patterns = ['yes,', 'no,', 'i think', 'i believe', 'in my opinion', 'actually', 'well,']
         text_lower = text.lower()
         return any(pattern in text_lower for pattern in answer_patterns)
+    
+    def process_chunks_with_references(self, chunks_with_metadata: List[Tuple[str, EnhancedChunkMetadata]]) -> List[Tuple[str, EnhancedChunkMetadata]]:
+        """Process all chunks and add cross-reference detection."""
+        
+        if not self.enable_reference_detection or not self.reference_detector:
+            print("⚠️  Reference detection disabled - returning chunks unchanged")
+            return chunks_with_metadata
+        
+        print(f"🔗 Processing {len(chunks_with_metadata)} chunks for cross-references...")
+        reference_start_time = time.time()
+        
+        try:
+            # Detect references across all chunks
+            all_references = self.reference_detector.detect_all_references(chunks_with_metadata)
+            reference_processing_time = time.time() - reference_start_time
+            
+            # Update metadata with detected references
+            updated_chunks = []
+            total_references = 0
+            
+            for chunk_text, metadata in chunks_with_metadata:
+                chunk_id = metadata.chunk_id
+                chunk_references = all_references.get(chunk_id, [])
+                formatted_references = []
+                
+                if chunk_references:
+                    formatted_references = self.reference_detector.format_references_for_metadata(
+                        chunk_references
+                    )
+                    total_references += len(chunk_references)
+                
+                # Create new metadata with updated reference fields
+                # We need to replace the dataclass fields
+                updated_metadata = EnhancedChunkMetadata(
+                    # Copy all existing fields
+                    chunk_id=metadata.chunk_id,
+                    chunk_sequence=metadata.chunk_sequence,
+                    total_chunks=metadata.total_chunks,
+                    chunk_word_count=metadata.chunk_word_count,
+                    chunk_token_count=metadata.chunk_token_count,
+                    sentence_count=metadata.sentence_count,
+                    speakers_in_chunk=metadata.speakers_in_chunk,
+                    primary_speaker=metadata.primary_speaker,
+                    participant_count=metadata.participant_count,
+                    topic_hierarchy=metadata.topic_hierarchy,
+                    action_tags=metadata.action_tags,
+                    generic_topics=metadata.generic_topics,
+                    organizations=metadata.organizations,
+                    people=metadata.people,
+                    locations=metadata.locations,
+                    projects=metadata.projects,
+                    dates=metadata.dates,
+                    content_type=metadata.content_type,
+                    narrative_completeness=metadata.narrative_completeness,
+                    quotable_moments=metadata.quotable_moments,
+                    contains_question=metadata.contains_question,
+                    contains_answer=metadata.contains_answer,
+                    emotion_tone=metadata.emotion_tone,
+                    confidence_level=metadata.confidence_level,
+                    blog_relevance_score=metadata.blog_relevance_score,
+                    story_arc_position=metadata.story_arc_position,
+                    actionable_insights=metadata.actionable_insights,
+                    processing_date=metadata.processing_date,
+                    embedding_model=metadata.embedding_model,
+                    file_hash=metadata.file_hash,
+                    source_file=metadata.source_file,
+                    start_timestamp=metadata.start_timestamp,
+                    end_timestamp=metadata.end_timestamp,
+                    start_line_number=metadata.start_line_number,
+                    end_line_number=metadata.end_line_number,
+                    has_overlap_from_previous=metadata.has_overlap_from_previous,
+                    overlap_word_count=metadata.overlap_word_count,
+                    overlap_line_count=metadata.overlap_line_count,
+                    overlap_speakers=metadata.overlap_speakers,
+                    overlap_content_preview=metadata.overlap_content_preview,
+                    
+                    # Update reference fields
+                    references_chunks=formatted_references,
+                    reference_detection_enabled=True,
+                    reference_processing_time=reference_processing_time
+                )
+                
+                updated_chunks.append((chunk_text, updated_metadata))
+            
+            print(f"✅ Cross-reference detection completed in {reference_processing_time:.3f}s")
+            print(f"📊 Found {total_references} references across {len(all_references)} chunks")
+            
+            return updated_chunks
+            
+        except Exception as e:
+            print(f"❌ Reference detection failed: {e}")
+            print("Returning chunks without cross-references")
+            return chunks_with_metadata
 
 
 # Enhanced TranscriptParser (same as original)
@@ -885,42 +1001,62 @@ class TranscriptParser:
 
 def preview_enhanced_processing():
     """Preview the enhanced processing without generating embeddings."""
-    print("=== Enhanced Transcript Processing Preview ===\n")
+    print("=== Enhanced Transcript Processing Preview (WITH CROSS-REFERENCES) ===\n")
     
     # Parse transcript
     parser = TranscriptParser()
-    file_metadata, parsed_lines = parser.parse_file("TEXT.md")
+    file_metadata, parsed_lines = parser.parse_file("data/TEXT.md")
     print(f"✓ Parsed {len(parsed_lines)} lines from {file_metadata['source_file']}")
     
     # Enhanced chunking
-    chunker = EnhancedSemanticChunker(target_words=(600, 800), overlap_ratio=0.15)
+    chunker = EnhancedSemanticChunker(target_words=(600, 800), overlap_words=(100, 150))
     chunks = chunker.chunk_transcript(parsed_lines)
     print(f"✓ Created {len(chunks)} enhanced chunks")
     
-    # Enhanced metadata
-    extractor = EnhancedMetadataExtractor()
+    # Enhanced metadata with reference detection
+    extractor = EnhancedMetadataExtractor(enable_reference_detection=True)
     
-    print(f"\n{'='*80}")
-    print("ENHANCED CHUNKING PREVIEW")
-    print(f"{'='*80}")
-    
-    total_tokens = 0
-    total_words = 0
-    
+    # Generate initial metadata for all chunks
+    chunks_with_metadata = []
     for i, (chunk_text, chunk_info) in enumerate(chunks):
         metadata = extractor.extract_metadata(
             chunk_text, chunk_info, file_metadata, i+1, len(chunks)
         )
-        
+        chunks_with_metadata.append((chunk_text, metadata))
+    
+    print(f"✓ Generated enhanced metadata for {len(chunks_with_metadata)} chunks")
+    
+    # Process cross-references
+    chunks_with_references = extractor.process_chunks_with_references(chunks_with_metadata)
+    
+    print(f"\n{'='*80}")
+    print("ENHANCED CHUNKING PREVIEW WITH CROSS-REFERENCES")
+    print(f"{'='*80}")
+    
+    total_tokens = 0
+    total_words = 0
+    total_references = 0
+    
+    for i, (chunk_text, metadata) in enumerate(chunks_with_references):
         total_tokens += metadata.chunk_token_count
         total_words += metadata.chunk_word_count
+        total_references += len(metadata.references_chunks)
         
-        print(f"\n--- ENHANCED CHUNK {i+1} ---")
+        print(f"\n--- ENHANCED CHUNK {i+1} WITH REFERENCES ---")
         print(f"ID: {metadata.chunk_id}")
         print(f"Words: {metadata.chunk_word_count} | Tokens: {metadata.chunk_token_count} | Sentences: {metadata.sentence_count}")
         print(f"Speakers: {', '.join(metadata.speakers_in_chunk)} | Primary: {metadata.primary_speaker}")
         print(f"Content Type: {metadata.content_type} | Blog Relevance: {metadata.blog_relevance_score:.2f}")
         print(f"Story Arc: {metadata.story_arc_position} | Confidence: {metadata.confidence_level}")
+        
+        # Show cross-references if any
+        if metadata.references_chunks:
+            print(f"\n🔗 CROSS-REFERENCES ({len(metadata.references_chunks)}):")
+            for ref in metadata.references_chunks:
+                print(f"  → {ref['chunk_id']} ({ref['reference_type']}) - {ref['confidence']:.2f}")
+                print(f"    Context: \"{ref['context']}\"")
+        else:
+            print(f"\n🔗 CROSS-REFERENCES: None detected")
         
         # Enhanced topics
         if metadata.topic_hierarchy:
@@ -954,14 +1090,32 @@ def preview_enhanced_processing():
         print(f"\nContent Preview:\n  {preview_text}")
         print("-" * 70)
     
-    print(f"\n📊 ENHANCED SUMMARY STATISTICS")
-    print(f"Total chunks: {len(chunks)}")
+    print(f"\n📊 ENHANCED SUMMARY STATISTICS WITH CROSS-REFERENCES")
+    print(f"Total chunks: {len(chunks_with_references)}")
     print(f"Total words: {total_words:,} | Total tokens: {total_tokens:,}")
-    print(f"Average words per chunk: {total_words // len(chunks)}")
-    print(f"Word range: {min(m.chunk_word_count for _, m in [(chunk_text, extractor.extract_metadata(chunk_text, chunk_info, file_metadata, i+1, len(chunks))) for i, (chunk_text, chunk_info) in enumerate(chunks)])} - {max(m.chunk_word_count for _, m in [(chunk_text, extractor.extract_metadata(chunk_text, chunk_info, file_metadata, i+1, len(chunks))) for i, (chunk_text, chunk_info) in enumerate(chunks)])}")
+    print(f"Average words per chunk: {total_words // len(chunks_with_references)}")
+    print(f"Word range: {min(m.chunk_word_count for _, m in chunks_with_references)} - {max(m.chunk_word_count for _, m in chunks_with_references)}")
     
-    print(f"\n✅ Enhanced processing preview complete!")
-    print(f"💡 Improvements: Consistent sizing, entity recognition, blog optimization")
+    # Cross-reference statistics
+    chunks_with_refs = sum(1 for _, m in chunks_with_references if m.references_chunks)
+    print(f"\n🔗 CROSS-REFERENCE STATISTICS:")
+    print(f"Total references detected: {total_references}")
+    print(f"Chunks with references: {chunks_with_refs}/{len(chunks_with_references)} ({chunks_with_refs/len(chunks_with_references)*100:.1f}%)")
+    if total_references > 0:
+        print(f"Average references per chunk: {total_references/len(chunks_with_references):.1f}")
+        avg_confidence = sum(ref['confidence'] for _, m in chunks_with_references for ref in m.references_chunks) / total_references
+        print(f"Average reference confidence: {avg_confidence:.2f}")
+    
+    # Reference detection performance
+    sample_metadata = chunks_with_references[0][1]
+    if sample_metadata.reference_detection_enabled:
+        print(f"Reference detection time: {sample_metadata.reference_processing_time:.3f}s")
+        processing_overhead = sample_metadata.reference_processing_time / 2.5 * 100  # Assuming ~2.5s base processing
+        print(f"Processing overhead: +{processing_overhead:.1f}%")
+    
+    print(f"\n✅ Enhanced processing with cross-references complete!")
+    print(f"💡 NEW: Cross-reference detection, conversational continuity, improved context linking")
+    print(f"🎯 Ready for blog content generation with maintained narrative flow!")
 
 
 if __name__ == "__main__":

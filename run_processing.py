@@ -38,6 +38,7 @@ def run_processing(mode="enhanced", input_file="data/TEXT.md"):
     mode_scripts = {
         "basic": "src/transcript_to_embeddings.py",
         "enhanced": "src/enhanced_transcript_to_embeddings.py", 
+        "references": "src/enhanced_transcript_to_embeddings_with_references.py",
         "bertopic": "src/bertopic_enhanced_transcript_to_embeddings.py",
         "preview": "src/utils/preview_chunks.py",
         "test": "tests/test_overlap_improvements.py",
@@ -63,7 +64,7 @@ def run_processing(mode="enhanced", input_file="data/TEXT.md"):
         input_file_path = Path(input_file) if input_file else None
     
     # Check input file for processing modes
-    if mode in ["basic", "enhanced", "bertopic"]:
+    if mode in ["basic", "enhanced", "references", "bertopic"]:
         if not input_file_path or not input_file_path.exists():
             print(f"❌ Input file not found: {input_file_path}")
             print("💡 Make sure your transcript file is in the data/ folder")
@@ -86,7 +87,11 @@ def run_processing(mode="enhanced", input_file="data/TEXT.md"):
         # Run the script
         cmd = [sys.executable, str(script_path)]
         if input_file_path and mode not in ["preview", "test", "compare"]:
-            cmd.append(str(input_file_path))
+            # Handle different argument styles
+            if mode == "references":
+                cmd.extend(["--input-file", str(input_file_path)])
+            else:
+                cmd.append(str(input_file_path))
         
         result = subprocess.run(cmd, capture_output=False, text=True)
         
@@ -125,7 +130,7 @@ Examples:
         "mode", 
         nargs="?", 
         default="enhanced",
-        choices=["basic", "enhanced", "bertopic", "preview", "test", "compare"],
+        choices=["basic", "enhanced", "references", "bertopic", "preview", "test", "compare"],
         help="Processing mode (default: enhanced)"
     )
     
@@ -140,7 +145,7 @@ Examples:
     
     # Show available files in data directory
     data_dir = Path("data")
-    if data_dir.exists() and args.mode in ["basic", "enhanced", "bertopic"]:
+    if data_dir.exists() and args.mode in ["basic", "enhanced", "references", "bertopic"]:
         transcript_files = list(data_dir.glob("*.md"))
         if transcript_files:
             print(f"📁 Available transcript files in data/:")

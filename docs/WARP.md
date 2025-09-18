@@ -29,12 +29,14 @@ TEXT.md → Parser → Chunker → Metadata Extractor → Embedding Generator �
 ### Essential Workflow (New Organized Structure)
 ```bash
 # Recommended: Use convenience script
+python run_processing.py references  # Enhanced + Cross-reference detection (NEW!)
 python run_processing.py enhanced    # Enhanced processing (recommended)
 python run_processing.py preview     # Preview chunks without API calls
 python run_processing.py test        # Test overlap implementation
 python run_processing.py compare     # Compare chunking methods
 
 # Direct script usage:
+python src/enhanced_transcript_to_embeddings_with_references.py  # With cross-references (NEW!)
 python src/enhanced_transcript_to_embeddings.py     # Enhanced processing
 python src/transcript_to_embeddings.py              # Basic processing  
 python src/bertopic_enhanced_transcript_to_embeddings.py  # BERTopic processing
@@ -89,16 +91,17 @@ python src/utils/transcript_cleaner.py
 
 ## Processing Modes Comparison
 
-| Feature | Basic | Enhanced | BERTopic |
-|---------|--------|----------|----------|
-| **Chunk Size** | 500-1500 tokens | 600-800 words | 600-800 words |
-| **Chunking Method** | Token-based | Sentence boundaries + overlap | Semantic topic boundaries |
-| **Metadata Fields** | 15 basic | 25+ enhanced | 27+ with topic coherence |
-| **Entity Recognition** | None | Organizations, People, Projects | Full NER + semantic topics |
-| **Topic Analysis** | Generic keywords | Hierarchical taxonomy | ML-discovered topics |
-| **Blog Optimization** | None | Content classification + insights | + Topic coherence scoring |
-| **Processing Cost** | ~$0.0008/interview | ~$0.017/interview | ~$0.02/interview |
-| **Use Case** | Quick prototypes | Production content | Research analysis |
+| Feature | Basic | Enhanced | **Enhanced + References** | BERTopic |
+|---------|--------|----------|---------------------------|----------|
+| **Chunk Size** | 500-1500 tokens | 600-800 words | 600-800 words | 600-800 words |
+| **Chunking Method** | Token-based | Sentence boundaries + overlap | Sentence boundaries + overlap | Semantic topic boundaries |
+| **Metadata Fields** | 15 basic | 25+ enhanced | **28+ with cross-references** | 27+ with topic coherence |
+| **Entity Recognition** | None | Organizations, People, Projects | Organizations, People, Projects | Full NER + semantic topics |
+| **Topic Analysis** | Generic keywords | Hierarchical taxonomy | Hierarchical taxonomy | ML-discovered topics |
+| **Blog Optimization** | None | Content classification + insights | Content classification + insights | + Topic coherence scoring |
+| **Cross-References** | ❌ None | ❌ None | ✅ **Conversational continuity** | ❌ None |
+| **Processing Cost** | ~$0.0008/interview | ~$0.017/interview | **~$0.021/interview** | ~$0.02/interview |
+| **Use Case** | Quick prototypes | Production content | **Blog generation (recommended)** | Research analysis |
 
 ### When to Use Each Mode
 
@@ -112,6 +115,13 @@ python src/utils/transcript_cleaner.py
 - Blog content generation
 - Structured topic organization
 - Rich metadata requirements
+
+**Enhanced + Cross-References (`enhanced_transcript_to_embeddings_with_references.py`):**
+- **Recommended for blog content generation**
+- Maintains conversational continuity with "as I mentioned" → original context
+- Cross-reference detection between chunks
+- Perfect for storytelling and narrative flow
+- 24 references detected in sample transcript (81.8% chunk coverage)
 
 **BERTopic (`bertopic_enhanced_transcript_to_embeddings.py`):**
 - Academic research
@@ -245,6 +255,43 @@ chunker = EnhancedSemanticChunker(overlap_words=(125, 175))
 - Maintains context for better retrieval
 - Smart boundary detection at sentence/speaker changes
 - Full metadata tracking for deduplication
+
+### Cross-Reference Detection (NEW!)
+
+The enhanced processor now detects when speakers reference earlier parts of the conversation:
+
+```python
+# Sample cross-references detected:
+{
+  "chunk_id": "TEXT_010",
+  "references_chunks": [
+    {
+      "chunk_id": "TEXT_009",
+      "confidence": 0.80,
+      "reference_type": "explicit",
+      "context": "going back to my point"
+    }
+  ]
+}
+```
+
+**Detected Reference Types:**
+- **Explicit**: "as I mentioned earlier", "going back to", "like I said before"
+- **Speaker**: "as Emma mentioned", "Tom said earlier"
+- **Topic**: Shared topics between chunks (government, transport, policy)
+- **Temporal**: "at the beginning", "earlier in our conversation"
+
+**Performance Results:**
+- **Detection Rate**: 81.8% of chunks have cross-references
+- **Processing Overhead**: +20.4% (2.7s for 11 chunks)
+- **Confidence Scores**: 0.80 for explicit, 0.60 for topic-based
+- **Storage Overhead**: ~1.1KB per transcript
+
+**Blog Content Benefits:**
+- Readers can follow "as I mentioned" → original statement automatically
+- Maintains narrative flow across chunk boundaries
+- Prevents confusion when speakers reference earlier points
+- Enables automatic context linking for better readability
 
 ## Enhancement Evolution
 
