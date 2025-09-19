@@ -186,22 +186,22 @@ class EnhancedOutputFormatter:
             
             # Add cross-references if any
             if chunk.metadata.references_chunks:
-                report += f"**🔗 Cross-References ({len(chunk.metadata.references_chunks)}):**\\n"
+                report += f"**🔗 Cross-References ({len(chunk.metadata.references_chunks)}):**\n"
                 for ref in chunk.metadata.references_chunks:
-                    report += f"- → **{ref['chunk_id']}** ({ref['reference_type']}) - Confidence: {ref['confidence']:.2f}\\n"
-                    report += f"  Context: *\"{ref['context']}\"*\\n"
+                    report += f"- → **{ref['chunk_id']}** ({ref['reference_type']}) - Confidence: {ref['confidence']:.2f}\n"
+                    report += f"  Context: *\"{ref['context']}\"*\n"
             else:
-                report += "**🔗 Cross-References:** None detected\\n"
+                report += "**🔗 Cross-References:** None detected\n"
             
             # Add topics and entities
             if chunk.metadata.topic_hierarchy:
                 topic_str = []
                 for main_topic, subtopics in chunk.metadata.topic_hierarchy.items():
                     topic_str.append(f"{main_topic}({', '.join(subtopics)})")
-                report += f"**Topics:** {' | '.join(topic_str)}\\n"
+                report += f"**Topics:** {' | '.join(topic_str)}\n"
             
             if chunk.metadata.action_tags:
-                report += f"**Action Tags:** {', '.join(chunk.metadata.action_tags)}\\n"
+                report += f"**Action Tags:** {', '.join(chunk.metadata.action_tags)}\n"
             
             # Add entities if present
             entities = []
@@ -213,12 +213,11 @@ class EnhancedOutputFormatter:
                 entities.append(f"Projects: {', '.join(chunk.metadata.projects[:2])}")
             
             if entities:
-                report += f"**Entities:** {' | '.join(entities)}\\n"
+                report += f"**Entities:** {' | '.join(entities)}\n"
             
-            # Add content preview
-            preview = chunk.text[:300] + "..." if len(chunk.text) > 300 else chunk.text
-            report += f"\\n**Content Preview:**\\n```\\n{preview}\\n```\\n"
-            report += "---\\n"
+            # Add full content
+            report += f"\n**Full Content:**\n```\n{chunk.text}\n```\n"
+            report += "---\n"
         
         # Add reference network analysis if references exist
         if total_references > 0:
@@ -241,7 +240,7 @@ class EnhancedOutputFormatter:
             
             for ref_type, count in ref_types.items():
                 avg_conf = sum(confidence_by_type[ref_type]) / len(confidence_by_type[ref_type])
-                report += f"- **{ref_type.title()}**: {count} references (avg confidence: {avg_conf:.2f})\\n"
+                report += f"- **{ref_type.title()}**: {count} references (avg confidence: {avg_conf:.2f})\n"
             
             # Most referenced chunks
             target_counts = {}
@@ -251,10 +250,10 @@ class EnhancedOutputFormatter:
                     target_counts[target_id] = target_counts.get(target_id, 0) + 1
             
             if target_counts:
-                report += "\\n### Most Referenced Chunks\\n"
+                report += "\n### Most Referenced Chunks\n"
                 sorted_targets = sorted(target_counts.items(), key=lambda x: x[1], reverse=True)
                 for chunk_id, count in sorted_targets[:5]:
-                    report += f"- **{chunk_id}**: Referenced {count} times\\n"
+                    report += f"- **{chunk_id}**: Referenced {count} times\n"
         
         report += f"""
 ## 🎯 Blog Content Recommendations
