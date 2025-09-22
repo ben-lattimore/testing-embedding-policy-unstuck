@@ -907,6 +907,8 @@ class TranscriptParser:
     def __init__(self):
         self.speaker_pattern = re.compile(r'^([A-Za-z ]+): (.+)$')
         self.timestamp_pattern = re.compile(r'^(\d{2}:\d{2}:\d{2})$')
+        # NEW: Pattern for timestamp-based format (e.g., "0:00: text")
+        self.timestamp_text_pattern = re.compile(r'^\s*(\d{1,2}:\d{2}):\s*(.+)$')
         self.metadata_patterns = {
             'title': re.compile(r'^(.+?)\s*–\s*Transcript.*', re.IGNORECASE),
             'attendees': re.compile(r'^Attendees$', re.IGNORECASE),
@@ -952,6 +954,7 @@ class TranscriptParser:
     
     def _parse_line(self, line: str, line_number: int) -> Optional[TranscriptLine]:
         """Parse a single line from the transcript."""
+        # First try standard speaker pattern (Speaker: text)
         speaker_match = self.speaker_pattern.match(line)
         if speaker_match:
             speaker, text = speaker_match.groups()
@@ -962,6 +965,20 @@ class TranscriptParser:
                 timestamp=None
             )
         
+        # Try timestamp-based pattern (0:00: text)
+        timestamp_text_match = self.timestamp_text_pattern.match(line)
+        if timestamp_text_match:
+            timestamp, text = timestamp_text_match.groups()
+            # Assign speaker based on conversational patterns
+            speaker = self._infer_speaker_from_content(text.strip(), line_number)
+            return TranscriptLine(
+                line_number=line_number,
+                speaker=speaker,
+                text=text.strip(),
+                timestamp=timestamp
+            )
+        
+        # Try standalone timestamp pattern (00:05:00)
         timestamp_match = self.timestamp_pattern.match(line)
         if timestamp_match:
             timestamp = timestamp_match.group(1)
@@ -980,6 +997,39 @@ class TranscriptParser:
             timestamp=None,
             is_metadata=True
         )
+    
+    def _infer_speaker_from_content(self, text: str, line_number: int) -> str:
+        """Infer speaker based on content patterns for timestamp-based transcripts."""
+        text_lower = text.lower().strip()
+        
+        # Question patterns (likely interviewer)
+        question_indicators = [
+            'what', 'how', 'why', 'when', 'where', 'who', 'which', 'can you', 'do you',
+            'would you', 'could you', 'have you', 'are you', 'will you', 'did you'
+        ]
+        
+        # Response patterns (likely interviewee/MP)
+        mp_indicators = [
+            'my constituency', 'as an mp', 'in parliament', 'when i was elected',
+            'my office', 'my team', 'my constituents', 'in government', 'as a politician',
+            'in bournemouth', 'my experience', 'i think', 'i believe', 'i would say'
+        ]
+        
+        # Check for question patterns
+        if (text.endswith('?') or 
+            any(text_lower.startswith(indicator) for indicator in question_indicators)):
+            return "Interviewer"
+        
+        # Check for MP-specific content
+        if any(indicator in text_lower for indicator in mp_indicators):
+            return "MP"
+        
+        # Use line number pattern for alternating speakers (rough heuristic)
+        # Even line numbers = Interviewer, Odd = MP (after initial setup)
+        if line_number % 4 < 2:  # More nuanced than simple odd/even
+            return "Interviewer"
+        else:
+            return "MP"
     
     def _extract_file_metadata(self, line: str, metadata: Dict[str, str]):
         """Extract metadata from header lines."""

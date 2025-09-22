@@ -99,6 +99,35 @@ class EnhancedOutputFormatter:
                                       file_metadata: Dict, processing_stats: Dict) -> str:
         """Create comprehensive markdown report with cross-reference analysis."""
         
+        # Handle case when no chunks are created
+        if not embedded_chunks:
+            return f"""# Enhanced Transcript Processing Report - NO CHUNKS CREATED
+
+**File:** {file_metadata['source_file']}
+**Processing Date:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+**Status:** ❌ FAILED - No chunks were created
+
+## Issue Analysis
+
+The transcript was parsed successfully but no chunks were created during the chunking process.
+This could be due to:
+
+1. **Speaker Pattern Recognition**: The transcript format may not match expected speaker patterns
+2. **Content Filtering**: All lines may have been filtered out as metadata or invalid speakers
+3. **Minimum Size Requirements**: Content may not meet minimum chunk size requirements
+
+## Debugging Steps
+
+1. Check if speaker names are being detected correctly
+2. Verify transcript format matches expected pattern (Speaker: text)
+3. Review chunking parameters (min/max word counts)
+4. Use debug tools: `python src/utils/debug_parser.py`
+
+## Raw Statistics
+- **Total Lines Parsed:** {file_metadata.get('total_lines', 'Unknown')}
+- **Processing Time:** {processing_stats.get('total_time', 0):.2f}s
+"""
+        
         # Calculate summary statistics
         total_words = sum(chunk.metadata.chunk_word_count for chunk in embedded_chunks)
         total_tokens = sum(chunk.metadata.chunk_token_count for chunk in embedded_chunks)
@@ -417,7 +446,12 @@ def main():
     print(f"📊 Summary:")
     print(f"   • {len(embedded_chunks)} chunks processed")
     print(f"   • {total_references} cross-references detected")
-    print(f"   • {chunks_with_refs}/{len(embedded_chunks)} chunks with references ({chunks_with_refs/len(embedded_chunks)*100:.1f}%)")
+    
+    if len(embedded_chunks) > 0:
+        print(f"   • {chunks_with_refs}/{len(embedded_chunks)} chunks with references ({chunks_with_refs/len(embedded_chunks)*100:.1f}%)")
+    else:
+        print(f"   • No chunks were created - check transcript format and parsing")
+    
     print(f"   • Total processing time: {processing_stats['total_time']:.2f}s")
     print(f"   • Cross-reference detection: {'✅ Enabled' if enable_references else '❌ Disabled'}")
     
